@@ -1,0 +1,67 @@
+local Players = game:GetService("Players")
+local CoreGui = game:GetService("CoreGui")
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "BlackScreenToggleGui"
+ScreenGui.IgnoreGuiInset = true
+ScreenGui.DisplayOrder = 999999
+ScreenGui.ResetOnSpawn = false
+
+-- 嘗試掛載到 CoreGui（若權限不足則退回 PlayerGui）
+local success = pcall(function()
+	ScreenGui.Parent = CoreGui
+end)
+if not success then
+	ScreenGui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+end
+
+-- 全黑遮罩背景
+local BlackFrame = Instance.new("Frame")
+BlackFrame.Name = "BlackFrame"
+BlackFrame.Size = UDim2.new(1, 0, 1, 0)
+BlackFrame.Position = UDim2.new(0, 0, 0, 0)
+BlackFrame.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+BlackFrame.BorderSizePixel = 0
+BlackFrame.Visible = false
+BlackFrame.ZIndex = 1
+BlackFrame.Parent = ScreenGui
+
+-- 小開關按鈕
+local ToggleButton = Instance.new("TextButton")
+ToggleButton.Name = "ToggleButton"
+ToggleButton.Size = UDim2.new(0, 90, 0, 34)
+ToggleButton.Position = UDim2.new(0.5, -45, 0.05, 0)
+ToggleButton.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+ToggleButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+ToggleButton.Text = "黑屏: 關"
+ToggleButton.Font = Enum.Font.GothamBold
+ToggleButton.TextSize = 14
+ToggleButton.Active = true
+ToggleButton.Draggable = true
+ToggleButton.ZIndex = 2
+ToggleButton.Parent = ScreenGui
+
+-- 圓角與邊框美化
+local UICorner = Instance.new("UICorner")
+UICorner.CornerRadius = UDim.new(0, 8)
+UICorner.Parent = ToggleButton
+
+local UIStroke = Instance.new("UIStroke")
+UIStroke.Color = Color3.fromRGB(80, 80, 80)
+UIStroke.Thickness = 1.5
+UIStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+UIStroke.Parent = ToggleButton
+
+-- 切換邏輯
+local isBlack = false
+ToggleButton.MouseButton1Click:Connect(function()
+	isBlack = not isBlack
+	BlackFrame.Visible = isBlack
+	if isBlack then
+		ToggleButton.Text = "黑屏: 開"
+		ToggleButton.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+	else
+		ToggleButton.Text = "黑屏: 關"
+		ToggleButton.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+	end
+end)
