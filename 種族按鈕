@@ -1,0 +1,402 @@
+--==============================================================
+--  Blackbeard Reroll UI
+--  點按鈕 / 按快捷鍵 → Remotes.CommF_:InvokeServer("BlackbeardReward", "Reroll", "2")
+--  功能：可拖動、可縮小成小圖示、可自訂快捷鍵（執行器有 writefile 就自動存檔）
+--  用法：整段貼進執行器執行，或放進 StarterPlayerScripts 當 LocalScript
+--==============================================================
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+local CONFIG = {
+	DefaultKey = Enum.KeyCode.F,          -- 預設快捷鍵
+	Cooldown = 0.35,                      -- 連點保護（秒）
+	SaveKey = true,                       -- 嘗試把快捷鍵存檔
+	SaveFileName = "blackbeard_reroll_keybind.txt",
+}
+
+--==============================================================
+--  快捷鍵存取（沒有 readfile/writefile 就自動跳過）
+--==============================================================
+local function loadKey()
+	if not CONFIG.SaveKey or type(readfile) ~= "function" then
+		return CONFIG.DefaultKey
+	end
+	local ok, name = pcall(function()
+		if type(isfile) == "function" and not isfile(CONFIG.SaveFileName) then
+			return nil
+		end
+		return readfile(CONFIG.SaveFileName)
+	end)
+	if ok and type(name) == "string" then
+		name = name:gsub("%s+", "")
+		if name ~= "" then
+			local ok2, key = pcall(function() return Enum.KeyCode[name] end)
+			if ok2 and typeof(key) == "EnumItem" then
+				return key
+			end
+		end
+	end
+	return CONFIG.DefaultKey
+end
+
+local function saveKey(key)
+	if not CONFIG.SaveKey or type(writefile) ~= "function" then return end
+	pcall(writefile, CONFIG.SaveFileName, key.Name)
+end
+
+--==============================================================
+--  建立 ScreenGui
+--==============================================================
+local gui = Instance.new("ScreenGui")
+gui.Name = "BlackbeardRerollUI"
+gui.ResetOnSpawn = false
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.DisplayOrder = 999
+
+local okHui, hui = pcall(function()
+	if type(gethui) == "function" then return gethui() end
+	return nil
+end)
+gui.Parent = (okHui and hui) or playerGui
+
+--==============================================================
+--  主面板
+--==============================================================
+local panel = Instance.new("Frame")
+panel.Name = "Panel"
+panel.Size = UDim2.fromOffset(240, 150)
+panel.Position = UDim2.new(0.5, -120, 0.5, -75)
+panel.BackgroundColor3 = Color3.fromRGB(22, 22, 26)
+panel.BorderSizePixel = 0
+panel.ClipsDescendants = true
+panel.Active = true
+panel.Parent = gui
+
+local panelCorner = Instance.new("UICorner")
+panelCorner.CornerRadius = UDim.new(0, 12)
+panelCorner.Parent = panel
+
+local panelStroke = Instance.new("UIStroke")
+panelStroke.Color = Color3.fromRGB(92, 80, 56)
+panelStroke.Thickness = 1.2
+panelStroke.Transparency = 0.15
+panelStroke.Parent = panel
+
+-- 標題列
+local titleBar = Instance.new("Frame")
+titleBar.Name = "TitleBar"
+titleBar.Size = UDim2.new(1, 0, 0, 34)
+titleBar.BackgroundColor3 = Color3.fromRGB(32, 32, 38)
+titleBar.BorderSizePixel = 0
+titleBar.Parent = panel
+
+local titleLabel = Instance.new("TextLabel")
+titleLabel.Size = UDim2.new(1, -44, 1, 0)
+titleLabel.Position = UDim2.fromOffset(14, 0)
+titleLabel.BackgroundTransparency = 1
+titleLabel.Text = "Blackbeard Reroll"
+titleLabel.TextColor3 = Color3.fromRGB(240, 220, 170)
+titleLabel.TextSize = 15
+titleLabel.Font = Enum.Font.GothamBold
+titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+titleLabel.Parent = titleBar
+
+-- 最小化按鈕
+local minBtn = Instance.new("TextButton")
+minBtn.Name = "Minimize"
+minBtn.Size = UDim2.fromOffset(28, 24)
+minBtn.Position = UDim2.new(1, -34, 0, 5)
+minBtn.BackgroundColor3 = Color3.fromRGB(48, 48, 56)
+minBtn.AutoButtonColor = false
+minBtn.Text = "─"
+minBtn.TextColor3 = Color3.fromRGB(200, 200, 210)
+minBtn.TextSize = 14
+minBtn.Font = Enum.Font.GothamBold
+minBtn.Parent = titleBar
+
+local minCorner = Instance.new("UICorner")
+minCorner.CornerRadius = UDim.new(0, 6)
+minCorner.Parent = minBtn
+
+-- 主要 Reroll 按鈕
+local rerollBtn = Instance.new("TextButton")
+rerollBtn.Name = "Reroll"
+rerollBtn.Size = UDim2.new(1, -32, 0, 42)
+rerollBtn.Position = UDim2.fromOffset(16, 42)
+rerollBtn.BackgroundColor3 = Color3.fromRGB(178, 42, 52)
+rerollBtn.AutoButtonColor = false
+rerollBtn.Text = "Reroll"
+rerollBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+rerollBtn.TextSize = 16
+rerollBtn.Font = Enum.Font.GothamBold
+rerollBtn.Parent = panel
+
+local rerollCorner = Instance.new("UICorner")
+rerollCorner.CornerRadius = UDim.new(0, 8)
+rerollCorner.Parent = rerollBtn
+
+-- 狀態列
+local statusLabel = Instance.new("TextLabel")
+statusLabel.Name = "Status"
+statusLabel.Size = UDim2.new(1, -32, 0, 18)
+statusLabel.Position = UDim2.fromOffset(16, 90)
+statusLabel.BackgroundTransparency = 1
+statusLabel.Text = "就緒"
+statusLabel.TextColor3 = Color3.fromRGB(150, 150, 160)
+statusLabel.TextSize = 12
+statusLabel.Font = Enum.Font.GothamMedium
+statusLabel.TextXAlignment = Enum.TextXAlignment.Left
+statusLabel.Parent = panel
+
+-- 快捷鍵按鈕
+local keyBtn = Instance.new("TextButton")
+keyBtn.Name = "Keybind"
+keyBtn.Size = UDim2.new(1, -32, 0, 26)
+keyBtn.Position = UDim2.fromOffset(16, 114)
+keyBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 48)
+keyBtn.AutoButtonColor = false
+keyBtn.Text = "快捷鍵: F"
+keyBtn.TextColor3 = Color3.fromRGB(210, 210, 220)
+keyBtn.TextSize = 12
+keyBtn.Font = Enum.Font.GothamMedium
+keyBtn.Parent = panel
+
+local keyCorner = Instance.new("UICorner")
+keyCorner.CornerRadius = UDim.new(0, 6)
+keyCorner.Parent = keyBtn
+
+--==============================================================
+--  縮小後的小圖示（可拖動）
+--==============================================================
+local miniBtn = Instance.new("TextButton")
+miniBtn.Name = "Mini"
+miniBtn.Size = UDim2.fromOffset(44, 44)
+miniBtn.Position = UDim2.new(0.5, 124, 0.5, -75)
+miniBtn.BackgroundColor3 = Color3.fromRGB(178, 42, 52)
+miniBtn.AutoButtonColor = false
+miniBtn.Text = "R"
+miniBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+miniBtn.TextSize = 18
+miniBtn.Font = Enum.Font.GothamBold
+miniBtn.Visible = false
+miniBtn.Parent = gui
+
+local miniCorner = Instance.new("UICorner")
+miniCorner.CornerRadius = UDim.new(1, 0)
+miniCorner.Parent = miniBtn
+
+local miniStroke = Instance.new("UIStroke")
+miniStroke.Color = Color3.fromRGB(255, 220, 150)
+miniStroke.Thickness = 1.5
+miniStroke.Transparency = 0.25
+miniStroke.Parent = miniBtn
+
+--==============================================================
+--  拖動（面板與小圖示共用）
+--==============================================================
+local drag = {
+	active = false,
+	moved = false,
+	startInput = nil,
+	startPos = nil,
+	target = nil,
+}
+
+local function attachDrag(handle, target)
+	handle.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch then
+			drag.active = true
+			drag.moved = false
+			drag.startInput = input.Position
+			drag.startPos = target.Position
+			drag.target = target
+		end
+	end)
+end
+
+UserInputService.InputChanged:Connect(function(input)
+	if not drag.active or not drag.target then return end
+	if input.UserInputType ~= Enum.UserInputType.MouseMovement
+		and input.UserInputType ~= Enum.UserInputType.Touch then
+		return
+	end
+	local delta = input.Position - drag.startInput
+	if not drag.moved and delta.Magnitude < 4 then return end
+	drag.moved = true
+	local t = drag.target
+	local p = drag.startPos
+	t.Position = UDim2.new(
+		p.X.Scale, p.X.Offset + delta.X,
+		p.Y.Scale, p.Y.Offset + delta.Y
+	)
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1
+		or input.UserInputType == Enum.UserInputType.Touch then
+		drag.active = false
+		drag.target = nil
+	end
+end)
+
+attachDrag(panel, panel)
+attachDrag(miniBtn, miniBtn)
+
+--==============================================================
+--  Hover 效果
+--==============================================================
+local function bindHover(btn, normal, hover, pressed)
+	btn.BackgroundColor3 = normal
+	btn.MouseEnter:Connect(function()
+		btn.BackgroundColor3 = hover
+	end)
+	btn.MouseLeave:Connect(function()
+		btn.BackgroundColor3 = normal
+	end)
+	btn.MouseButton1Down:Connect(function()
+		btn.BackgroundColor3 = pressed
+	end)
+	btn.MouseButton1Up:Connect(function()
+		btn.BackgroundColor3 = hover
+	end)
+end
+
+bindHover(rerollBtn,
+	Color3.fromRGB(178, 42, 52),
+	Color3.fromRGB(206, 54, 66),
+	Color3.fromRGB(140, 30, 38))
+bindHover(minBtn,
+	Color3.fromRGB(48, 48, 56),
+	Color3.fromRGB(64, 64, 76),
+	Color3.fromRGB(38, 38, 46))
+bindHover(keyBtn,
+	Color3.fromRGB(40, 40, 48),
+	Color3.fromRGB(52, 52, 62),
+	Color3.fromRGB(34, 34, 40))
+bindHover(miniBtn,
+	Color3.fromRGB(178, 42, 52),
+	Color3.fromRGB(206, 54, 66),
+	Color3.fromRGB(140, 30, 38))
+
+--==============================================================
+--  呼叫 Remote
+--==============================================================
+local busy = false
+local lastRun = 0
+
+local function doReroll()
+	if busy then return end
+	local now = os.clock()
+	if now - lastRun < CONFIG.Cooldown then return end
+	busy = true
+	lastRun = now
+
+	statusLabel.Text = "Reroll 中..."
+	statusLabel.TextColor3 = Color3.fromRGB(255, 200, 80)
+
+	task.spawn(function()
+		local ok, result = pcall(function()
+			local remotes = ReplicatedStorage:WaitForChild("Remotes", 5)
+			local comm = remotes and remotes:WaitForChild("CommF_", 5)
+			if not comm then
+				error("找不到 Remotes.CommF_")
+			end
+			return comm:InvokeServer("BlackbeardReward", "Reroll", "2")
+		end)
+
+		busy = false
+		if ok then
+			local extra = ""
+			if result ~= nil and tostring(result) ~= "" then
+				extra = " (" .. tostring(result) .. ")"
+			end
+			statusLabel.Text = "已呼叫" .. extra
+			statusLabel.TextColor3 = Color3.fromRGB(120, 255, 140)
+		else
+			statusLabel.Text = "失敗: " .. tostring(result):sub(1, 40)
+			statusLabel.TextColor3 = Color3.fromRGB(255, 100, 100)
+		end
+
+		task.delay(2, function()
+			if not busy then
+				statusLabel.Text = "就緒"
+				statusLabel.TextColor3 = Color3.fromRGB(150, 150, 160)
+			end
+		end)
+	end)
+end
+
+rerollBtn.Activated:Connect(function()
+	if drag.moved then return end -- 拖動後放開不算點擊
+	doReroll()
+end)
+
+--==============================================================
+--  縮小 / 還原
+--==============================================================
+local function setMinimized(state)
+	minimized = state
+	panel.Visible = not state
+	miniBtn.Visible = state
+end
+
+minBtn.Activated:Connect(function()
+	if drag.moved then return end
+	setMinimized(true)
+end)
+
+miniBtn.Activated:Connect(function()
+	if drag.moved then return end
+	setMinimized(false)
+end)
+
+--==============================================================
+--  快捷鍵
+--==============================================================
+local currentKey = loadKey()
+local listening = false
+
+local function updateKeyText()
+	if listening then
+		keyBtn.Text = "按下任意鍵... (Esc 取消)"
+		keyBtn.TextColor3 = Color3.fromRGB(255, 200, 80)
+	else
+		keyBtn.Text = "快捷鍵: " .. currentKey.Name
+		keyBtn.TextColor3 = Color3.fromRGB(210, 210, 220)
+	end
+end
+
+keyBtn.Activated:Connect(function()
+	if drag.moved then return end
+	listening = not listening
+	updateKeyText()
+end)
+
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	if listening then
+		if input.UserInputType ~= Enum.UserInputType.Keyboard then return end
+		if input.KeyCode == Enum.KeyCode.Escape then
+			listening = false
+			updateKeyText()
+			return
+		end
+		currentKey = input.KeyCode
+		saveKey(currentKey)
+		listening = false
+		updateKeyText()
+		return
+	end
+
+	if gameProcessed then return end
+	if input.KeyCode == currentKey then
+		doReroll()
+	end
+end)
+
+updateKeyText()
